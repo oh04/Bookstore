@@ -1,26 +1,25 @@
 # Bookstore
 
-Customers can create accounts, sign in, search for books by title, author, or genre, place orders, view order history, and submit reviews. Administrators can manage the catalog and update order statuses. Leave the search blank to see everything, or use Sign out to go back to login.
+Java and MySQL desktop bookstore built as a team project for San José State University. Customers can search the catalog, place orders, view order history, and submit reviews. Administrators can manage the catalog and update order statuses.
 
-Run with `mvn compile exec:java`. Demo login: layla.reed@example.com / demo123.
+![Bookstore database entity relationship diagram](ER-diagram-final.png)
 
-Passwords use salted PBKDF2 hashes.
+## My contribution
 
-## Database setup
+I worked on the desktop layout, sign-out flow, initial screens for orders, reviews, and administration, and database configuration through environment variables. The final schema, catalog, and completed workflows reflect work across the team.
 
-1. Run `schema.sql`, then `sample-data.sql`.
-2. If your database was created before the `Role` and `OrderStatus` columns existed, run `upgrade-schema.sql` once instead of recreating it.
-3. Demo admin: layla.reed@example.com / demo123. Every other sample customer (also `demo123`) is a regular customer.
+## Run locally
 
-`queries.sql` lists the queries the app uses, ready to run in MySQL Workbench.
+Install Java 17 or later, Maven, and MySQL. Run `schema.sql` followed by `sample-data.sql`. For an older installation missing role or order status columns, run `upgrade-schema.sql` once.
 
-The application reads database connection settings from BOOKSTORE_DB_URL,
-BOOKSTORE_DB_USER, and BOOKSTORE_DB_PASSWORD. For example:
+Set `BOOKSTORE_DB_URL`, `BOOKSTORE_DB_USER`, and `BOOKSTORE_DB_PASSWORD` for your local MySQL instance, then run:
 
-    export BOOKSTORE_DB_USER=bookstore_app
-    export BOOKSTORE_DB_PASSWORD=ChooseYourPassword
-    mvn compile exec:java
+```bash
+mvn compile exec:java
+```
 
-## More books (optional)
+Use `queries.sql` to inspect the application queries. Passwords are stored as salted PBKDF2 hashes.
 
-`more-books.sql` adds about 1,000 popular books and their authors so search has more to work with. Run it after `schema.sql` and `sample-data.sql`; running it again won't create duplicates. The books come from [goodbooks-10k](https://github.com/zygmuntz/goodbooks-10k) (Goodreads data, CC BY-SA 4.0). Prices are made up for the demo because the dataset doesn't include them.
+## Optional demo catalog
+
+Run `more-books.sql` after the schema and sample data to add approximately 1,000 books and authors. The dataset comes from [goodbooks-10k](https://github.com/zygmuntz/goodbooks-10k) under CC BY-SA 4.0. Prices are illustrative and the import avoids duplicates.
