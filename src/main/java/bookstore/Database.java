@@ -10,6 +10,8 @@ import java.sql.Statement;
 import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.HexFormat;
+import java.util.ArrayList;
+import java.util.List;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -39,6 +41,61 @@ final class Database {
         }
         return 0;
 
+    }
+
+    UserProfile userProfile(int customerId) throws SQLException {
+        String sql = "SELECT CustomerID, CustomerName, Email, Role FROM Customers WHERE CustomerID = ?";
+        try (Connection connection = connect();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, customerId);
+            try (ResultSet rows = statement.executeQuery()) {
+                if (rows.next()) {
+                    return new UserProfile(rows.getInt("CustomerID"), rows.getString("CustomerName"),
+                            rows.getString("Email"), rows.getString("Role"));
+                }
+            }
+        }
+        return null;
+    }
+
+    void updateProfile(int customerId, String customerName, String email) throws SQLException {
+        String name = customerName == null ? "" : customerName.trim();
+        String address = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+        if (name.isBlank()) throw new SQLException("Full name is required.");
+        if (!address.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"))
+            throw new SQLException("Enter a valid email address.");
+        String sql = "UPDATE Customers SET CustomerName = ?, Email = ? WHERE CustomerID = ?";
+        try (Connection connection = connect();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, name);
+            statement.setString(2, address);
+            statement.setInt(3, customerId);
+            if (statement.executeUpdate() != 1) throw new SQLException("Profile could not be updated.");
+        } catch (SQLIntegrityConstraintViolationException e) {
+            throw new SQLException("That email address is already in use.", e);
+        }
+    }
+
+    int reviewCount() throws SQLException {
+        try (Connection connection = connect();
+                PreparedStatement statement = connection.prepareStatement("SELECT COUNT(*) FROM Reviews");
+                ResultSet rows = statement.executeQuery()) {
+            return rows.next() ? rows.getInt(1) : 0;
+        }
+    }
+
+    static final class UserProfile {
+        final int id;
+        final String name;
+        final String email;
+        final String role;
+
+        UserProfile(int id, String name, String email, String role) {
+            this.id = id;
+            this.name = name == null ? "" : name.trim();
+            this.email = email == null ? "" : email.trim();
+            this.role = role == null ? "CUSTOMER" : role.trim();
+        }
     }
 
     int register(String customerName, String email, char[] password) throws SQLException {
@@ -143,9 +200,11 @@ final class Database {
     String orderHistory(int customerId) throws SQLException {
         String sql = """
                 SELECT o.OrderID, o.OrderDate, o.OrderStatus, o.TotalAmount,
-                       COALESCE(SUM(oi.Quantity), 0) AS ItemCount
+                       COALESCE(GROUP_CONCAT(CONCAT(oi.Quantity, 'x ', b.Title)
+                           ORDER BY b.Title SEPARATOR ', '), 'No items') AS Items
                 FROM Orders o
                 LEFT JOIN OrderItems oi ON oi.OrderID = o.OrderID
+                LEFT JOIN Books b ON b.BookID = oi.BookID
                 WHERE o.CustomerID = ?
                 GROUP BY o.OrderID, o.OrderDate, o.OrderStatus, o.TotalAmount
                 ORDER BY o.OrderDate DESC, o.OrderID DESC
@@ -159,7 +218,7 @@ final class Database {
                     output.append("Order ").append(rows.getInt("OrderID"))
                             .append(" | ").append(rows.getDate("OrderDate"))
                             .append(" | ").append(rows.getString("OrderStatus"))
-                            .append(" | ").append(rows.getInt("ItemCount")).append(" item(s)")
+                            .append(" | ").append(rows.getString("Items"))
                             .append(" | $").append(rows.getBigDecimal("TotalAmount")).append("\n");
                 }
             }
@@ -220,8 +279,9 @@ final class Database {
 
     String reviewsForBook(int bookId) throws SQLException {
         String sql = """
-                SELECT r.Rating, r.ReviewText, c.CustomerName
+                SELECT b.Title, r.Rating, r.ReviewText, c.CustomerName
                 FROM Reviews r JOIN Customers c ON c.CustomerID = r.CustomerID
+                JOIN Books b ON b.BookID = r.BookID
                 WHERE r.BookID = ?
                 ORDER BY r.ReviewID DESC
                 """;
@@ -231,13 +291,67 @@ final class Database {
             statement.setInt(1, bookId);
             try (ResultSet rows = statement.executeQuery()) {
                 while (rows.next()) {
-                    output.append(rows.getString("CustomerName")).append(" | ")
+                    output.append(rows.getString("Title")).append(" | ")
+                            .append(rows.getString("CustomerName")).append(" | ")
                             .append(rows.getInt("Rating")).append("/5 | ")
                             .append(rows.getString("ReviewText")).append("\n");
                 }
             }
         }
         return output.length() == 0 ? "No reviews found." : output.toString();
+    }
+
+    String allReviews() throws SQLException {
+        String sql = """
+                SELECT b.Title, r.Rating, r.ReviewText, c.CustomerName
+                FROM Reviews r JOIN Customers c ON c.CustomerID = r.CustomerID
+                JOIN Books b ON b.BookID = r.BookID
+                ORDER BY r.ReviewID DESC
+                """;
+        StringBuilder output = new StringBuilder();
+        try (Connection connection = connect();
+                PreparedStatement statement = connection.prepareStatement(sql);
+                ResultSet rows = statement.executeQuery()) {
+            while (rows.next()) {
+                output.append(rows.getString("Title")).append(" | ")
+                        .append(rows.getString("CustomerName")).append(" | ")
+                        .append(rows.getInt("Rating")).append("/5 | ")
+                        .append(rows.getString("ReviewText")).append("\n");
+            }
+        }
+        return output.length() == 0 ? "No reviews found." : output.toString();
+    }
+
+    List<BookChoice> bookChoices() throws SQLException {
+        List<BookChoice> choices = new ArrayList<>();
+        String sql = "SELECT BookID, Title FROM Books ORDER BY Title";
+        try (Connection connection = connect();
+                PreparedStatement statement = connection.prepareStatement(sql);
+                ResultSet rows = statement.executeQuery()) {
+            while (rows.next()) {
+                choices.add(new BookChoice(rows.getInt("BookID"), rows.getString("Title")));
+            }
+        }
+        return choices;
+    }
+
+    static final class BookChoice {
+        private final int id;
+        private final String title;
+
+        BookChoice(int id, String title) {
+            this.id = id;
+            this.title = title;
+        }
+
+        int id() {
+            return id;
+        }
+
+        @Override
+        public String toString() {
+            return title + "  (#" + id + ")";
+        }
     }
 
     void addReview(int customerId, int bookId, int rating, String reviewText) throws SQLException {

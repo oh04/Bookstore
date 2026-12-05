@@ -1,460 +1,166 @@
 package bookstore;
 
-import java.awt.BorderLayout;
-import java.awt.CardLayout;
-import java.awt.GridLayout;
+import com.formdev.flatlaf.FlatDarkLaf;
+import net.miginfocom.swing.MigLayout;
+import java.awt.*;
+import java.awt.geom.RoundRectangle2D;
+import java.awt.geom.Point2D;
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 import javax.swing.*;
+import javax.swing.table.DefaultTableCellRenderer;
+import javax.swing.table.DefaultTableModel;
 
 public final class BookstoreApp {
-    private int customerId; // 0 means signed out; use this ID for orders and reviews.
-    private final Database database = new Database();
-    private final JFrame window = new JFrame("Bookstore");
-    private final CardLayout cards = new CardLayout();
-    private final JPanel pages = new JPanel(cards);
-    private final JLabel status = new JLabel("Sign in to browse books.");
-    private final JTextField email = new JTextField(24);
-    private final JPasswordField password = new JPasswordField(24);
-    private final JTextField keyword = new JTextField(24);
-    private final JTextArea results = new JTextArea();
-    private final JTextArea orderResults = new JTextArea();
-    private final JTextArea reviewResults = new JTextArea();
-    private final JTextArea adminResults = new JTextArea();
-    private final JButton adminAdd = new JButton("Add book");
-    private final JButton adminEdit = new JButton("Edit book");
-    private final JButton adminDelete = new JButton("Delete book");
-    private final JButton adminStatus = new JButton("Update order status");
+    private static final Color BG=new Color(8,18,39), SIDE=new Color(15,31,59), CARD=new Color(25,46,82), CARD_ALT=new Color(31,55,96), TEXT=new Color(239,245,255), MUTED=new Color(164,184,216), GOLD=new Color(247,181,42), CYAN=new Color(54,211,220), PURPLE=new Color(125,104,255), PINK=new Color(238,91,136);
+    private final Database database=new Database(); private final JFrame window=new JFrame("SJ Library"); private final CardLayout rootCards=new CardLayout(); private final JPanel root=new JPanel(rootCards); private final CardLayout pages=new CardLayout(); private final JPanel content=new JPanel(pages); private final JLabel status=new JLabel("Sign in to continue.");
+    private final JTextField email=new JTextField(), keyword=new JTextField(); private final JPasswordField password=new JPasswordField(); private final JLabel userEmail=new JLabel(), roleBadge=new JLabel(); private final JTable books=new JTable(), featuredBooks=new JTable(), orders=new JTable(), recentOrders=new JTable(), reviews=new JTable(); private JPanel reviewView, ordersView; private final JLabel bookCount=new JLabel("0"), orderCount=new JLabel("0"), reviewCount=new JLabel("0"); private final JTextArea adminLog=new JTextArea(); private final JButton addBook=new JButton("Add book"), editBook=new JButton("Edit book"), deleteBook=new JButton("Delete book"), updateStatus=new JButton("Update order status"); private final Map<String,JButton> navButtons=new LinkedHashMap<>();
+    private int customerId; private boolean admin; private String customerName=""; private String customerEmail="";
 
-    public static void main(String[] args) {
-        SwingUtilities.invokeLater(() -> new BookstoreApp().show());
+    public static void main(String[] args){SwingUtilities.invokeLater(()->new BookstoreApp().show());}
+    private void show(){FlatDarkLaf.setup();UIManager.put("Component.arc",14);UIManager.put("Button.arc",14);UIManager.put("TextComponent.arc",14);UIManager.put("Table.showGrid",true);window.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);window.setMinimumSize(new Dimension(1050,680));window.setSize(1440,900);window.setLocationRelativeTo(null);window.add(root);window.add(status,BorderLayout.SOUTH);root.add(loginPage(),"login");rootCards.show(root,"login");window.setVisible(true);}
+
+    private JPanel loginPage(){GradientPanel page=new GradientPanel(BG,new Color(30,30,71));page.setLayout(new MigLayout("insets 24, fill", "[grow]", "[grow]"));RoundedPanel card=new RoundedPanel(CARD_ALT);card.setLayout(new MigLayout("fillx, insets 34 40 30 40", "[grow]", "[]12[]20[]8[]8[]14[]10[]"));card.setPreferredSize(new Dimension(440,470));JLabel mark=label("SJ","mark");mark.setHorizontalAlignment(SwingConstants.CENTER);mark.setOpaque(true);mark.setBackground(GOLD);mark.setForeground(BG);card.add(mark,"w 58!, h 58!, center, wrap");card.add(label("SJ Library","login-title"),"center, wrap");card.add(label("A focused workspace for books, orders, and reviews.","muted"),"center, wrap");styleField(email);styleField(password);card.add(label("EMAIL","field"),"wrap");card.add(email,"growx, h 40!, wrap");card.add(label("PASSWORD","field"),"wrap");card.add(password,"growx, h 40!, wrap");JButton sign=button("Sign in",GOLD,BG),register=button("Create account",CARD,TEXT);card.add(sign,"growx, h 42!, wrap");card.add(register,"growx, h 38!");page.add(card,"center");sign.addActionListener(e->login(sign));password.addActionListener(e->login(sign));register.addActionListener(e->register(register));return page;}
+    private void login(JButton b){String address=email.getText();char[] p=password.getPassword();password.setText("");work(b,()->{try{int id=database.login(address,p);return id==0?null:database.userProfile(id);}finally{Arrays.fill(p,'\0');}},profile->{if(profile==null){status.setText("Invalid email or password.");return;}customerId=profile.id;customerName=profile.name;customerEmail=profile.email.isBlank()?address.trim():profile.email;admin="ADMIN".equalsIgnoreCase(profile.role);buildShell();loadBooks("");loadOrders();loadReviewCount();});}
+    private void buildShell(){root.removeAll();GradientPanel shell=new GradientPanel(new Color(4,10,25),new Color(14,23,52));shell.setLayout(new BorderLayout());shell.add(sidebar(),BorderLayout.WEST);JPanel main=new JPanel(new BorderLayout());main.setOpaque(false);main.add(header(),BorderLayout.NORTH);buildPages();main.add(content,BorderLayout.CENTER);shell.add(main,BorderLayout.CENTER);root.add(shell,"main");rootCards.show(root,"main");navigate("dashboard");}
+
+    private JPanel sidebar(){GradientPanel side=new GradientPanel(SIDE,new Color(10,23,47));side.setPreferredSize(new Dimension(270,0));side.setLayout(new MigLayout("fill, insets 24 18 18 18", "[grow]", "[][grow][]"));navButtons.clear();JPanel brand=new JPanel(new MigLayout("insets 0, fillx", "[][grow]", "[46!]6[]"));brand.setOpaque(false);JLabel icon=new JLabel(new BookWormIcon(46));icon.setToolTipText("SJ Library");brand.add(icon,"w 46!, h 46!");brand.add(label("SJ Library","brand"),"cell 1 0, growx, wrap");brand.add(label(admin?"Administrator portal":"Member portal","small"),"cell 1 1, growx");side.add(brand,"growx, wrap");JPanel nav=new JPanel(new MigLayout("fillx, insets 28 0 0 0, gapy 6", "[grow]", "[]"));nav.setOpaque(false);nav.add(nav("Dashboard","dashboard","dashboard"),"growx, wrap");nav.add(nav("Browse books","browse","book"),"growx, wrap");nav.add(nav("Transactions","orders","orders"),"growx, wrap");nav.add(nav("Reviews","reviews","review"),"growx, wrap");nav.add(nav("Profile","profile","profile"),"growx, wrap");if(admin)nav.add(nav("Administration","admin","admin"),"growx, wrap");side.add(nav,"grow, wrap");JButton logout=button("Logout",new Color(111,42,70),TEXT);logout.setIcon(new NavIcon("logout",PINK));logout.addActionListener(e->logout());side.add(logout,"growx, h 42!");return side;}
+    private JButton nav(String text,String page,String icon){JButton b=button(text,new Color(0,0,0,0),MUTED);b.setHorizontalAlignment(SwingConstants.LEFT);b.setIcon(new NavIcon(icon,MUTED));b.setBorder(BorderFactory.createEmptyBorder(11,14,11,10));b.addActionListener(e->navigate(page));navButtons.put(page,b);return b;}
+    private JPanel header(){JPanel h=new JPanel(new MigLayout("insets 18 28, fillx", "[][grow][]", "[]"));h.setOpaque(false);UserPillButton user=new UserPillButton(displayName());user.setToolTipText("Open profile menu");JPopupMenu menu=new JPopupMenu();menu.setOpaque(false);menu.setBorder(BorderFactory.createEmptyBorder());RoundedPanel menuPanel=new RoundedPanel(CARD_ALT);menuPanel.setBorder(BorderFactory.createEmptyBorder(8,8,8,8));menuPanel.setLayout(new MigLayout("fillx, insets 0, gap 5", "[grow]", "[][]"));MenuButton profileItem=new MenuButton("Profile",GOLD);MenuButton logoutItem=new MenuButton("Logout",PINK);profileItem.addActionListener(action->{menu.setVisible(false);navigate("profile");});logoutItem.addActionListener(action->{menu.setVisible(false);logout();});menuPanel.add(profileItem,"growx, h 36!, wrap");menuPanel.add(logoutItem,"growx, h 36!");menu.add(menuPanel);user.addActionListener(e->menu.show(user,Math.max(0,user.getWidth()-menu.getPreferredSize().width),user.getHeight()+6));h.add(label("SJ Library","header"));h.add(user,"cell 2 0, h 42!");return h;}
+
+    private void buildPages(){content.setOpaque(false);content.removeAll();content.add(dashboard(),"dashboard");content.add(browse(),"browse");content.add(orders(),"orders");content.add(reviews(),"reviews");content.add(profile(),"profile");content.add(adminPage(),"admin");pages.show(content,"dashboard");}
+    private void navigate(String page){pages.show(content,page);for(Map.Entry<String,JButton> entry:navButtons.entrySet()){boolean selected=entry.getKey().equals(page);entry.getValue().setBackground(selected?new Color(44,62,101):new Color(0,0,0,0));entry.getValue().setForeground(selected?TEXT:MUTED);entry.getValue().setIcon(new NavIcon(entry.getKey().equals("browse")?"book":entry.getKey().equals("orders")?"orders":entry.getKey().equals("reviews")?"review":entry.getKey().equals("profile")?"profile":"dashboard",selected?GOLD:MUTED));}if(page.equals("orders"))loadOrders();}
+    private JPanel page(){JPanel p=new JPanel(new MigLayout("fill, insets 8 28 28 28", "[grow]", "[][grow]"));p.setOpaque(false);return p;}
+    private JPanel dashboard(){JPanel p=page();RoundedPanel hero=new RoundedPanel(new Color(39,52,112));hero.setLayout(new MigLayout("fillx, insets 24 28", "[grow][]", "[]8[]12[]"));hero.add(label("WELCOME BACK","field"),"wrap");hero.add(label("Welcome, "+displayName(),"hero"),"wrap");hero.add(label("Find your next read and manage your account from one focused workspace.","muted"),"wrap");JButton browse=button("Browse catalog  ›",GOLD,BG);browse.addActionListener(e->navigate("browse"));hero.add(browse,"w 160!, h 38!, wrap");JLabel worm=new JLabel(new BookWormIcon());worm.setToolTipText("SJ Library");hero.add(worm,"cell 1 0 1 4, w 112!, h 112!, center");p.add(hero,"growx, wrap");JPanel metrics=new JPanel(new MigLayout("fillx, insets 0, gap 14", "[grow][grow][grow]", "[]"));metrics.setOpaque(false);metrics.add(metric("Books in catalog",bookCount,CYAN,"Browse books"),"growx");metrics.add(metric("Recent orders",orderCount,GOLD,"View orders"),"growx");metrics.add(metric("Reviews",reviewCount,PINK,"View reviews"),"growx, wrap");p.add(metrics,"growx, wrap");JPanel lower=new JPanel(new MigLayout("insets 0, gap 14", "[grow 65][grow 35]", "[pref]"));lower.setOpaque(false);RoundedPanel featured=cardPanel("Featured books",featuredBooks);lower.add(featured,"growx, top");JPanel side=new JPanel(new MigLayout("insets 0, gap 14", "[grow]", "[pref][pref]"));side.setOpaque(false);side.add(cardPanel("Recent orders",recentOrders),"growx, top");side.add(cardPanel("Account snapshot",new JLabel[]{label(displayName(),"value"),label(customerEmail,"muted"),label(admin?"ADMIN access":"CUSTOMER access","muted")}),"growx, top");lower.add(side,"growx, top");p.add(lower,"growx, top, wrap");return p;}
+    private JPanel metric(String title,JLabel value,Color accent,String action){RoundedPanel c=new RoundedPanel(CARD);c.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(accent),BorderFactory.createEmptyBorder(15,17,12,17)));c.setLayout(new MigLayout("fillx, insets 0", "[grow]", "[][][]"));c.add(label(title,"muted"),"wrap");value.setForeground(accent);value.setFont(new Font("SansSerif",Font.BOLD,27));c.add(value,"wrap");JButton b=button(action+"  ›",new Color(0,0,0,0),TEXT);b.addActionListener(e->navigate(action.startsWith("Browse")?"browse":action.startsWith("View orders")?"orders":"reviews"));c.add(b,"left");return c;}
+    private RoundedPanel cardPanel(String title,JTable table){RoundedPanel c=new RoundedPanel(CARD);c.setLayout(new MigLayout("fillx, insets 16", "[grow]", "[]8[pref]"));c.add(label(title,"section"),"wrap");styleTable(table);c.add(tableScroll(table),"growx");return c;}
+    private RoundedPanel cardPanel(String title,JLabel[] labels){RoundedPanel c=new RoundedPanel(CARD);c.setLayout(new MigLayout("fill, insets 18", "[grow]", "[]12[]8[]8[]"));c.add(label(title,"section"),"wrap");for(JLabel l:labels)c.add(l,"wrap");return c;}
+
+    private JPanel browse(){JPanel p=page();JPanel head=new JPanel(new MigLayout("fillx, insets 0", "[grow][]", "[][]"));head.setOpaque(false);head.add(title("Browse books","Search the newest catalog by title, author, or genre."),"wrap");styleField(keyword);JButton go=button("Search",GOLD,BG);head.add(keyword,"growx, w 300!, split 2");head.add(go,"w 100!");p.add(head,"growx, wrap");styleTable(books);p.add(tableScroll(books),"grow, push");go.addActionListener(e->loadBooks(keyword.getText()));keyword.addActionListener(e->loadBooks(keyword.getText()));return p;}
+    private JPanel orders(){JPanel p=page();JPanel head=new MigLayoutPanel();head.setLayout(new MigLayout("fillx, insets 0", "[grow][]", "[]"));head.add(title("Book transactions","Orders, statuses, item details, and totals."),"growx");JButton refresh=button("Refresh",CARD_ALT,TEXT),place=button("Place order",GOLD,BG);JPanel actions=new JPanel(new MigLayout("insets 0, gap 8"));actions.setOpaque(false);actions.add(refresh);actions.add(place);head.add(actions,"right");p.add(head,"growx, wrap");ordersView=new JPanel(new CardLayout());ordersView.setOpaque(false);styleTable(orders);ordersView.add(emptyState("No orders yet","Place an order from the catalog to see it here.",place),"empty");ordersView.add(tableScroll(orders),"table");((CardLayout)ordersView.getLayout()).show(ordersView,"empty");p.add(ordersView,"grow, push");refresh.addActionListener(e->loadOrders());place.addActionListener(e->placeOrder(place));return p;}
+    private JPanel reviews(){JPanel p=page();JPanel head=new MigLayoutPanel();head.setLayout(new MigLayout("fillx, insets 0", "[grow][]", "[]"));head.add(title("Reviews","Browse existing feedback or share your own review."),"growx");JButton read=button("Choose a book",CARD_ALT,TEXT),write=button("Write review",GOLD,BG);read.addActionListener(e->readReviews(read));write.addActionListener(e->writeReview(write));JPanel actions=new JPanel(new MigLayout("insets 0, gap 8"));actions.setOpaque(false);actions.add(read);actions.add(write);head.add(actions,"right");p.add(head,"growx, wrap");reviewView=new JPanel(new CardLayout());reviewView.setOpaque(false);reviewView.add(emptyState("No reviews yet","Choose a book and write the first review.",write),"empty");styleTable(reviews);reviewView.add(tableScroll(reviews),"table");((CardLayout)reviewView.getLayout()).show(reviewView,"empty");p.add(reviewView,"grow, push");loadAllReviews();return p;}
+    private JPanel profile(){
+        JPanel p=page();
+        JPanel intro=new JPanel(new MigLayout("fillx, insets 0 0 18 0", "[][grow][]", "[]6[]"));intro.setOpaque(false);
+        intro.add(new Avatar(customerEmail),"w 68!, h 68!, top");
+        JPanel identity=new JPanel(new MigLayout("insets 0", "[grow]", "[][][]"));identity.setOpaque(false);JPanel profileHeading=new JPanel(new MigLayout("insets 0", "[grow][]", "[]"));profileHeading.setOpaque(false);profileHeading.add(label("Profile","page-title"),"left");JButton edit=button("",new Color(0,0,0,0),TEXT);edit.setIcon(new NavIcon("edit",GOLD));edit.setToolTipText("Edit profile");edit.setPreferredSize(new Dimension(38,32));edit.setBorder(BorderFactory.createEmptyBorder(4,8,4,8));edit.addActionListener(e->editProfile(edit));profileHeading.add(edit,"right");identity.add(profileHeading,"growx, wrap");identity.add(label(customerEmail,"value"),"wrap");identity.add(label("Manage your account and security preferences.","muted"));intro.add(identity,"growx, top");
+        JPanel accountState=new JPanel(new MigLayout("insets 0", "[grow]", "[][]"));accountState.setOpaque(false);JLabel profileRole=label(admin?"ADMIN":"CUSTOMER","value");profileRole.setForeground(admin?GOLD:CYAN);profileRole.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(admin?GOLD:CYAN),BorderFactory.createEmptyBorder(4,10,4,10)));accountState.add(profileRole,"right, wrap");accountState.add(label("Account active · session secured","muted"),"right");intro.add(accountState,"right, top");p.add(intro,"growx, wrap");
+        RoundedPanel details=new RoundedPanel(CARD);details.setLayout(new MigLayout("fillx, insets 26", "[grow]", "[]8[]14[]8[]8[]8[]16[]"));details.add(label("Personal information","section"),"wrap");details.add(label("Keep your personal information current across SJ Library.","muted"),"wrap");
+        details.add(profileRow("FULL NAME",customerName,true,edit),"growx, wrap");details.add(profileRow("EMAIL ADDRESS",customerEmail,true,edit),"growx, wrap");details.add(profileRow("ROLE",admin?"ADMIN":"CUSTOMER",false,null),"growx, wrap");details.add(profileRow("ACCOUNT STATUS","Active · session secured",false,null),"growx, wrap");
+        RoundedPanel securityPanel=new RoundedPanel(new Color(21,40,73));securityPanel.setLayout(new MigLayout("fillx, insets 14", "[grow][]", "[][]"));securityPanel.add(label("Security","section"),"wrap");securityPanel.add(label("PBKDF2-SHA256 with salted password hashing","muted"),"wrap");securityPanel.add(label("Password changes are not currently available.","small"),"wrap");details.add(securityPanel,"growx, wrap");JButton save=button("Save changes",GOLD,BG);save.addActionListener(e->editProfile(save));details.add(save,"growx, h 42!, wrap");p.add(details,"growx, top");return p;
     }
-
-    private void show() {
-        JButton login = new JButton("Sign in");
-        JPanel form = new JPanel(new GridLayout(0, 1, 8, 8));
-        form.setBorder(BorderFactory.createEmptyBorder(70, 140, 70, 140));
-        form.add(new JLabel("Welcome to the bookstore"));
-        form.add(new JLabel("Email"));
-        form.add(email);
-        form.add(new JLabel("Password"));
-        form.add(password);
-        form.add(login);
-        JButton register = new JButton("Create account");
-        form.add(register);
-        pages.add(form, "login");
-        JButton search = new JButton("Search");
-        JButton logout = new JButton("Sign out");
-        JPanel bar = new JPanel();
-        bar.add(new JLabel("Title, author, or genre:"));
-        bar.add(keyword);
-        bar.add(search);
-        bar.add(logout);
-        JPanel catalog = new JPanel(new BorderLayout(10, 10));
-        catalog.add(bar, BorderLayout.NORTH);
-        results.setEditable(false);
-        results.setMargin(new java.awt.Insets(12, 12, 12, 12));
-        results.setFont(new java.awt.Font("SansSerif", java.awt.Font.PLAIN, 15));
-        JTabbedPane tabs = new JTabbedPane();
-        tabs.addTab("Books", new JScrollPane(results));
-        tabs.addTab("Orders", ordersPanel());
-        tabs.addTab("Reviews", reviewsPanel());
-        tabs.addTab("Admin", adminPanel());
-        tabs.addChangeListener(e -> window.getRootPane().setDefaultButton(
-                tabs.getSelectedIndex() == 0 ? search : null));
-        catalog.add(tabs, BorderLayout.CENTER);
-        catalog.add(new JLabel("Leave the search blank to show all books."), BorderLayout.SOUTH);
-        pages.add(catalog, "catalog");
-
-        Runnable find = () -> {
-            String term = keyword.getText();
-            work(search, () -> database.search(term), books -> {
-                results.setText(books.replace("\n", "\n\n"));
-                results.setCaretPosition(0);
-                status.setText("Customer ID: " + customerId + " | Search complete.");
-            });
-        };
-        search.addActionListener(e -> find.run());
-        keyword.addActionListener(e -> {
-            if (search.isEnabled())
-                find.run();
-        });
-        login.addActionListener(e -> {
-            String address = email.getText();
-            char[] entered = password.getPassword();
-            password.setText("");
-            work(login, () -> {
-                try {
-                    return database.login(address, entered);
-                } finally {
-                    Arrays.fill(entered, '\0');
-                }
-            }, id -> {
-                customerId = id;
-                if (customerId != 0) {
-                    try {
-                        setAdminControls(database.isAdmin(customerId));
-                    } catch (SQLException roleError) {
-                        setAdminControls(false);
-                        status.setText("Signed in, but the account role could not be loaded.");
-                    }
-                    cards.show(pages, "catalog");
-                    window.getRootPane().setDefaultButton(search);
-                    keyword.requestFocusInWindow();
-                    find.run();
-                } else {
-                    status.setText("Invalid email or password. Try again.");
-                    password.requestFocusInWindow();
-                }
-            });
-        });
-        register.addActionListener(e -> showRegistration(register));
-        logout.addActionListener(e -> {
-            if (!search.isEnabled())
-                return;
-            customerId = 0;
-            setAdminControls(false);
-            tabs.setSelectedIndex(0);
-            cards.show(pages, "login");
-            keyword.setText("");
-            results.setText("");
-            status.setText("Signed out.");
-            window.getRootPane().setDefaultButton(login);
-        });
-        window.add(pages);
-        window.add(status, BorderLayout.SOUTH);
-        window.getRootPane().setDefaultButton(login);
-        window.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        window.setSize(850, 480);
-        window.setMinimumSize(new java.awt.Dimension(850, 480));
-        window.setLocationRelativeTo(null);
-        window.setVisible(true);
+    private JButton profileNav(String heading,String subtitle,Icon icon){JButton b=button("",new Color(0,0,0,0),TEXT);b.setIcon(icon);b.setHorizontalAlignment(SwingConstants.LEFT);b.setLayout(new BorderLayout(10,0));JPanel text=new JPanel(new MigLayout("insets 0", "[grow]", "[][]"));text.setOpaque(false);text.add(label(heading,"value"),"wrap");text.add(label(subtitle,"small"));b.add(text,BorderLayout.CENTER);b.setBorder(BorderFactory.createEmptyBorder(9,8,9,8));return b;}
+    private JPanel profileRow(String heading,String value,boolean editable,JButton action){RoundedPanel row=new RoundedPanel(new Color(20,38,69));row.setLayout(new MigLayout("fillx, insets 13 15", "[grow][]", "[]"));row.add(label(heading,"field"),"wrap");row.add(label(value,"value"),"cell 0 1");if(editable){JButton pencil=button("",new Color(0,0,0,0),TEXT);pencil.setIcon(new NavIcon("edit",GOLD));pencil.setToolTipText("Edit profile");pencil.setPreferredSize(new Dimension(34,30));pencil.setBorder(BorderFactory.createEmptyBorder(3,7,3,7));pencil.addActionListener(e->editProfile(action));row.add(pencil,"cell 1 0 1 2");}return row;}
+    private JPanel profileCard(String heading,String[][] rows,Color accent){RoundedPanel card=new RoundedPanel(CARD);card.setLayout(new MigLayout("fillx, insets 20", "[grow]", "[]16[]10[]10[]"));card.add(label(heading,"section"),"wrap");for(String[] row:rows){card.add(label(row[0],"field"),"wrap");card.add(label(row[1],"value"),"wrap");}return card;}
+    private void editProfile(JButton trigger){
+        JDialog dialog=new JDialog(window,"Edit profile",true);dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        JPanel panel=new GradientPanel(new Color(18,34,67),new Color(31,34,75));panel.setLayout(new MigLayout("fillx, insets 26", "[grow]", "[]8[]14[]6[]14[]16[]"));
+        panel.add(label("Edit profile","section"),"wrap");panel.add(label("Update the account information used across SJ Library.","muted"),"wrap");
+        JTextField name=new JTextField(customerName),address=new JTextField(customerEmail);styleSearchField(name);styleSearchField(address);
+        panel.add(label("FULL NAME","field"),"wrap");panel.add(name,"growx, h 40!, wrap");panel.add(label("EMAIL","field"),"wrap");panel.add(address,"growx, h 40!, wrap");
+        JButton cancel=button("Cancel",CARD_ALT,TEXT),save=button("Save changes",GOLD,BG);JPanel actions=new JPanel(new MigLayout("insets 0, gap 8", "[grow][]", "[]"));actions.setOpaque(false);actions.add(cancel,"left, w 100!, h 38!");actions.add(save,"right, w 140!, h 38!");panel.add(actions,"growx");cancel.addActionListener(e->dialog.dispose());
+        save.addActionListener(e->{String newName=name.getText().trim(),newEmail=address.getText().trim();if(newName.isEmpty()){error("Full name is required.");return;}if(!newEmail.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")){error("Enter a valid email address.");return;}work(save,()->{database.updateProfile(customerId,newName,newEmail);return database.userProfile(customerId);},profile->{customerName=profile.name;customerEmail=profile.email;admin="ADMIN".equalsIgnoreCase(profile.role);dialog.dispose();buildShell();loadBooks("");loadOrders();loadReviewCount();navigate("profile");status.setText("Profile updated successfully.");});});
+        dialog.setContentPane(panel);dialog.setMinimumSize(new Dimension(500,330));dialog.pack();dialog.setSize(500,360);dialog.setLocationRelativeTo(window);dialog.setVisible(true);
     }
+    private JPanel info(String title,String value,Color color){RoundedPanel c=new RoundedPanel(CARD);c.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(color),BorderFactory.createEmptyBorder(18,20,18,20)));c.setLayout(new MigLayout("fillx, insets 0", "[grow]", "[][]"));c.add(label(title,"muted"),"wrap");c.add(label(value,"value"));return c;}
+    private JPanel adminPage(){JPanel p=page();p.add(title("Administration","Catalog and order-status tools for administrator accounts."),"wrap");JPanel buttons=new JPanel(new MigLayout("insets 0, gap 8"));buttons.setOpaque(false);for(JButton b:new JButton[]{addBook,editBook,deleteBook,updateStatus}){styleButton(b);buttons.add(b);}p.add(buttons,"wrap");adminLog.setEditable(false);adminLog.setBackground(new Color(12,27,53));adminLog.setForeground(TEXT);p.add(new JScrollPane(adminLog),"grow, push");addBook.addActionListener(e->addBook(addBook));editBook.addActionListener(e->editBook(editBook));deleteBook.addActionListener(e->deleteBook(deleteBook));updateStatus.addActionListener(e->status(updateStatus));return p;}
+    private JPanel title(String a,String b){JPanel p=new JPanel(new MigLayout("insets 0, fillx", "[grow]", "[][]"));p.setOpaque(false);p.add(label(a,"page-title"),"wrap");p.add(label(b,"muted"));return p;}
 
-    private void showRegistration(JButton register) {
-        JTextField name = new JTextField(20);
-        JTextField address = new JTextField(20);
-        JPasswordField newPassword = new JPasswordField(20);
-        JPasswordField confirmation = new JPasswordField(20);
-        JPanel form = new JPanel(new GridLayout(0, 1, 8, 8));
-        form.add(new JLabel("Name"));
-        form.add(name);
-        form.add(new JLabel("Email"));
-        form.add(address);
-        form.add(new JLabel("Password (at least 6 characters)"));
-        form.add(newPassword);
-        form.add(new JLabel("Confirm password"));
-        form.add(confirmation);
-
-        int choice = JOptionPane.showConfirmDialog(window, form, "Create Account",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        if (choice != JOptionPane.OK_OPTION) return;
-
-        char[] entered = newPassword.getPassword();
-        char[] repeated = confirmation.getPassword();
-        if (!Arrays.equals(entered, repeated)) {
-            Arrays.fill(entered, '\0');
-            Arrays.fill(repeated, '\0');
-            JOptionPane.showMessageDialog(window, "Passwords do not match.", "Registration error",
-                    JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-        work(register, () -> {
-            try {
-                return database.register(name.getText(), address.getText(), entered);
-            } finally {
-                Arrays.fill(entered, '\0');
-                Arrays.fill(repeated, '\0');
-            }
-        }, id -> {
-            email.setText(address.getText().trim());
-            password.setText("");
-            status.setText("Account created. You can now sign in.");
-        });
+    private void loadBooks(String term){work(null,()->database.search(term),text->{DefaultTableModel m=model(books,new String[]{"Book ID","Title","Author","Genre","Price"});DefaultTableModel f=model(featuredBooks,new String[]{"Book ID","Title","Author","Genre","Price"});for(String s:text.split("\\R")){String[]v=s.split(" \\| ",5);if(v.length==5){m.addRow(v);if(f.getRowCount()<10)f.addRow(v);}}if(m.getRowCount()==0)m.addRow(new String[]{"—","No books found","—","—","—"});if(f.getRowCount()==0)f.addRow(new String[]{"—","No books found","—","—","—"});fitDashboardTable(featuredBooks);bookCount.setText(String.valueOf(m.getRowCount()));status.setText("");});}
+    private void loadReviewCount(){work(null,database::reviewCount,count->{reviewCount.setText(String.valueOf(count));status.setText("");});}
+    private String displayName(){if(!customerName.isBlank())return customerName;String fallback=customerEmail;int at=fallback.indexOf('@');if(at>0)fallback=fallback.substring(0,at);return fallback.isBlank()?"Library member":fallback;}
+    private void loadOrders(){work(null,()->database.orderHistory(customerId),text->{DefaultTableModel m=model(orders,new String[]{"Order ID","Date","Status","Items","Total"});DefaultTableModel r=model(recentOrders,new String[]{"ID","Status","Total"});for(String s:text.split("\\R")){String[]v=s.replace("Order ","").split(" \\| ",5);if(v.length==5){m.addRow(v);if(r.getRowCount()<4)r.addRow(new String[]{v[0],v[2],v[4]});}}if(m.getRowCount()==0){r.addRow(new String[]{"—","No recent orders","—"});((CardLayout)ordersView.getLayout()).show(ordersView,"empty");}else{((CardLayout)ordersView.getLayout()).show(ordersView,"table");}fitDashboardTable(recentOrders);orderCount.setText(String.valueOf(m.getRowCount()));status.setText("");});}
+    private void fitDashboardTable(JTable table){Container parent=table.getParent();if(parent instanceof JViewport viewport){int rows=Math.max(1,table.getRowCount());int height=table.getTableHeader().getPreferredSize().height+(rows*table.getRowHeight())+2;viewport.setPreferredSize(new Dimension(10,height));viewport.revalidate();if(viewport.getParent()!=null)viewport.getParent().revalidate();}}
+    private void loadAllReviews(){work(null,database::allReviews,text->{populateReviews(text);status.setText("");});}
+    private void populateReviews(String text){DefaultTableModel m=model(reviews,new String[]{"Book","Customer","Rating","Review"});if(!text.equals("No reviews found.")){for(String s:text.split("\\R")){String[]x=s.split(" \\| ",4);if(x.length==4)m.addRow(x);}}if(m.getRowCount()==0)((CardLayout)reviewView.getLayout()).show(reviewView,"empty");else((CardLayout)reviewView.getLayout()).show(reviewView,"table");reviewCount.setText(String.valueOf(m.getRowCount()));}
+    private void readReviews(JButton trigger){
+        JDialog dialog=new JDialog(window,"Find reviews",true);dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        JPanel panel=new GradientPanel(new Color(18,34,67),new Color(31,34,75));panel.setLayout(new MigLayout("fillx, insets 26", "[grow]", "[]8[]14[]6[]16[]"));
+        panel.add(label("Find reviews","section"),"wrap");panel.add(label("Search by book title instead of memorizing an ID.","muted"),"wrap");
+        JTextField search=new JTextField();search.putClientProperty("JTextField.placeholderText","Search book titles...");styleSearchField(search);JComboBox<Database.BookChoice> book=new JComboBox<>();book.setPrototypeDisplayValue(new Database.BookChoice(0,"The Fellowship of the Ring  (#1000)"));styleCombo(book);panel.add(search,"growx, h 38!, wrap");panel.add(book,"growx, h 38!, wrap");
+        JButton cancel=button("Cancel",CARD_ALT,TEXT),show=button("Show reviews",GOLD,BG);show.setEnabled(false);JPanel actions=new JPanel(new MigLayout("insets 0, gap 8", "[grow][]", "[]"));actions.setOpaque(false);actions.add(cancel,"left, w 100!, h 38!");actions.add(show,"right, w 140!, h 38!");panel.add(actions,"growx");cancel.addActionListener(e->dialog.dispose());
+        List<Database.BookChoice> all=new ArrayList<>();search.getDocument().addDocumentListener(new javax.swing.event.DocumentListener(){public void insertUpdate(javax.swing.event.DocumentEvent e){filterBooks(book,all,search.getText());}public void removeUpdate(javax.swing.event.DocumentEvent e){filterBooks(book,all,search.getText());}public void changedUpdate(javax.swing.event.DocumentEvent e){filterBooks(book,all,search.getText());}});
+        show.addActionListener(e->{Database.BookChoice choice=(Database.BookChoice)book.getSelectedItem();if(choice!=null){dialog.dispose();loadReviewRows(choice.id(),trigger);}});
+        new SwingWorker<List<Database.BookChoice>,Void>(){protected List<Database.BookChoice> doInBackground()throws Exception{return database.bookChoices();}protected void done(){try{all.addAll(get());filterBooks(book,all,search.getText());show.setEnabled(book.getItemCount()>0);}catch(Exception e){error("Could not load books for review lookup.");}}}.execute();
+        dialog.setContentPane(panel);dialog.setMinimumSize(new Dimension(520,280));dialog.pack();dialog.setSize(520,300);dialog.setLocationRelativeTo(window);dialog.setVisible(true);
     }
+    private void loadReviewRows(int bookId,JButton trigger){work(trigger,()->database.reviewsForBook(bookId),text->{DefaultTableModel m=model(reviews,new String[]{"Book","Customer","Rating","Review"});if(!text.equals("No reviews found.")){for(String s:text.split("\\R")){String[]x=s.split(" \\| ",4);if(x.length==4)m.addRow(x);}}if(m.getRowCount()==0)((CardLayout)reviewView.getLayout()).show(reviewView,"empty");else((CardLayout)reviewView.getLayout()).show(reviewView,"table");status.setText(m.getRowCount()==0?"No reviews found.":"Reviews loaded.");});}
+    private JPanel emptyState(String title,String subtitle,JButton action){JPanel p=new JPanel(new MigLayout("fill, insets 24", "[grow]", "[grow][][][grow]"));p.setOpaque(false);p.add(label("○","empty-icon"),"center, wrap");p.add(label(title,"section"),"center, wrap");p.add(label(subtitle,"muted"),"center, wrap");JButton emptyAction=button(action.getText(),GOLD,BG);for(var listener:action.getActionListeners())emptyAction.addActionListener(listener);p.add(emptyAction,"center");return p;}
+    private DefaultTableModel model(JTable t,String[] cols){DefaultTableModel m=new DefaultTableModel(cols,0){public boolean isCellEditable(int r,int c){return false;}};t.setModel(m);return m;}
+    private void empty(JTable t,String[] cols,String message){DefaultTableModel m=model(t,cols);String[]r=new String[cols.length];Arrays.fill(r,"—");r[0]=message;m.addRow(r);}
+    private JScrollPane tableScroll(JTable table){JScrollPane scroll=new JScrollPane(table);scroll.setBorder(BorderFactory.createLineBorder(new Color(49,73,111)));scroll.setBackground(new Color(12,28,55));scroll.getViewport().setBackground(new Color(12,28,55));return scroll;}
+    private void styleTable(JTable t){t.setRowHeight(38);t.setFillsViewportHeight(true);t.setAutoCreateRowSorter(true);t.setShowGrid(true);t.setGridColor(new Color(56,80,119));t.setBackground(new Color(12,28,55));t.setForeground(TEXT);t.setSelectionBackground(new Color(64,89,143));t.setSelectionForeground(TEXT);t.setFont(new Font("SansSerif",Font.PLAIN,13));t.getTableHeader().setBackground(CARD_ALT);t.getTableHeader().setForeground(TEXT);t.getTableHeader().setFont(new Font("SansSerif",Font.BOLD,13));DefaultTableCellRenderer r=new DefaultTableCellRenderer(){public Component getTableCellRendererComponent(JTable t,Object v,boolean s,boolean f,int row,int col){Component c=super.getTableCellRendererComponent(t,v,s,f,row,col);if(!s)c.setBackground(row%2==0?new Color(15,34,65):new Color(20,43,78));c.setForeground(TEXT);setBorder(BorderFactory.createEmptyBorder(0,9,0,9));return c;}};for(int i=0;i<t.getColumnCount();i++)t.getColumnModel().getColumn(i).setCellRenderer(r);}
 
-    private JPanel ordersPanel() {
-        JPanel panel = new JPanel(new BorderLayout(10, 10));
-        JPanel buttons = new JPanel();
-        JButton place = new JButton("Place order");
-        JButton history = new JButton("View order history");
-        buttons.add(place);
-        buttons.add(history);
-        orderResults.setEditable(false);
-        orderResults.setMargin(new java.awt.Insets(12, 12, 12, 12));
-        panel.add(buttons, BorderLayout.NORTH);
-        panel.add(new JScrollPane(orderResults), BorderLayout.CENTER);
-        place.addActionListener(e -> showPlaceOrder(place));
-        history.addActionListener(e -> refreshOrderHistory(history));
-        return panel;
+    private void logout(){customerId=0;admin=false;customerName="";customerEmail="";email.setText("");password.setText("");navButtons.clear();root.removeAll();root.add(loginPage(),"login");rootCards.show(root,"login");root.revalidate();root.repaint();status.setText("Signed out.");}
+    private JPanel form(Object... vals){JPanel p=new JPanel(new MigLayout("wrap 1, fillx, insets 12", "[grow]", "[]6[]"));for(int i=0;i<vals.length;i+=2){p.add(new JLabel(String.valueOf(vals[i])));p.add((Component)vals[i+1],"growx");}return p;}
+    private void register(JButton b){JTextField n=new JTextField(),e=new JTextField();JPasswordField p=new JPasswordField(),c=new JPasswordField();if(JOptionPane.showConfirmDialog(window,form("Name",n,"Email",e,"Password",p,"Confirm password",c),"Create account",JOptionPane.OK_CANCEL_OPTION,JOptionPane.PLAIN_MESSAGE)!=JOptionPane.OK_OPTION)return;char[]a=p.getPassword(),z=c.getPassword();if(!Arrays.equals(a,z)){error("Passwords do not match.");return;}work(b,()->{try{return database.register(n.getText(),e.getText(),a);}finally{Arrays.fill(a,'\0');Arrays.fill(z,'\0');}},x->{email.setText(e.getText());status.setText("Account created. Sign in to continue.");});}
+    private void placeOrder(JButton trigger){
+        JDialog dialog=new JDialog(window,"Place an order",true);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        JPanel panel=new GradientPanel(new Color(18,34,67),new Color(31,34,75));
+        panel.setLayout(new MigLayout("fillx, insets 26", "[grow]", "[]8[]14[]6[]14[]16[]"));
+        panel.add(label("Place an order","section"),"wrap");
+        panel.add(label("Choose a book and quantity to add a new order.","muted"),"wrap");
+        JComboBox<Database.BookChoice> book=new JComboBox<>();book.setPrototypeDisplayValue(new Database.BookChoice(0,"The Fellowship of the Ring  (#1000)"));styleCombo(book);
+        JSpinner quantity=new JSpinner(new SpinnerNumberModel(1,1,999,1));quantity.setFont(new Font("SansSerif",Font.PLAIN,14));quantity.setForeground(TEXT);quantity.setBackground(new Color(11,27,54));JComponent quantityEditor=quantity.getEditor();if(quantityEditor instanceof JSpinner.DefaultEditor editor){editor.getTextField().setForeground(TEXT);editor.getTextField().setBackground(new Color(11,27,54));editor.getTextField().setCaretColor(GOLD);}
+        panel.add(label("BOOK","field"),"wrap");panel.add(book,"growx, h 38!, wrap");
+        panel.add(label("QUANTITY","field"),"wrap");panel.add(quantity,"growx, h 38!, wrap");
+        JButton cancel=button("Cancel",CARD_ALT,TEXT),submit=button("Place order",GOLD,BG);submit.setEnabled(false);JPanel actions=new JPanel(new MigLayout("insets 0, gap 8", "[grow][]", "[]"));actions.setOpaque(false);actions.add(cancel,"left, w 100!, h 38!");actions.add(submit,"right, w 140!, h 38!");panel.add(actions,"growx");
+        cancel.addActionListener(e->dialog.dispose());
+        submit.addActionListener(e->{Database.BookChoice choice=(Database.BookChoice)book.getSelectedItem();if(choice==null){error("Choose a book before placing the order.");return;}int amount=(Integer)quantity.getValue();work(submit,()->database.placeOrder(customerId,choice.id(),amount),orderId->{dialog.dispose();status.setText("Order "+orderId+" placed.");loadOrders();});});
+        new SwingWorker<java.util.List<Database.BookChoice>,Void>(){protected java.util.List<Database.BookChoice> doInBackground()throws Exception{return database.bookChoices();}protected void done(){try{for(Database.BookChoice choice:get())book.addItem(choice);submit.setEnabled(book.getItemCount()>0);if(book.getItemCount()==0)error("There are no books available to order.");}catch(Exception e){error("Could not load books for the order form.");}}}.execute();
+        dialog.setContentPane(panel);dialog.setMinimumSize(new Dimension(520,330));dialog.pack();dialog.setSize(520,360);dialog.setLocationRelativeTo(window);dialog.setVisible(true);
     }
-
-    private JPanel reviewsPanel() {
-        JPanel panel = new JPanel(new BorderLayout(10, 10));
-        JPanel buttons = new JPanel();
-        JButton read = new JButton("Read reviews");
-        JButton write = new JButton("Write review");
-        buttons.add(read);
-        buttons.add(write);
-        reviewResults.setEditable(false);
-        reviewResults.setMargin(new java.awt.Insets(12, 12, 12, 12));
-        panel.add(buttons, BorderLayout.NORTH);
-        panel.add(new JScrollPane(reviewResults), BorderLayout.CENTER);
-        read.addActionListener(e -> showReadReviews(read));
-        write.addActionListener(e -> showWriteReview(write));
-        return panel;
+    private void writeReview(JButton trigger){
+        JDialog dialog=new JDialog(window,"Write a review",true);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        JPanel panel=new GradientPanel(new Color(18,34,67),new Color(31,34,75));
+        panel.setBorder(BorderFactory.createEmptyBorder(2,2,2,2));
+        panel.setLayout(new MigLayout("fillx, insets 26", "[grow]", "[]8[]14[]6[]14[]6[grow]16[]"));
+        panel.add(label("Write a review","section"),"wrap");
+        panel.add(label("Share your experience with the SJ Library community.","muted"),"wrap");
+        JTextField bookSearch=new JTextField();bookSearch.putClientProperty("JTextField.placeholderText","Search by title...");styleSearchField(bookSearch);JComboBox<Database.BookChoice> book=new JComboBox<>();book.setPrototypeDisplayValue(new Database.BookChoice(0,"The Fellowship of the Ring  (#1000)"));
+        JComboBox<Integer> rating=new JComboBox<>(new Integer[]{1,2,3,4,5});
+        JTextArea reviewText=new JTextArea(6,30);
+        reviewText.setLineWrap(true);reviewText.setWrapStyleWord(true);reviewText.setFont(new Font("SansSerif",Font.PLAIN,14));reviewText.setForeground(TEXT);reviewText.setBackground(new Color(11,27,54));reviewText.setCaretColor(GOLD);reviewText.setBorder(BorderFactory.createEmptyBorder(10,10,10,10));
+        styleCombo(book);styleCombo(rating);
+        panel.add(label("SEARCH BOOKS","field"),"wrap");panel.add(bookSearch,"growx, h 38!, wrap");panel.add(label("BOOK","field"),"wrap");panel.add(book,"growx, h 38!, wrap");
+        panel.add(label("RATING","field"),"wrap");panel.add(rating,"growx, h 38!, wrap");
+        panel.add(label("YOUR REVIEW","field"),"wrap");JScrollPane reviewScroll=new JScrollPane(reviewText);reviewScroll.setBorder(BorderFactory.createLineBorder(new Color(63,91,137)));reviewScroll.getViewport().setBackground(new Color(11,27,54));panel.add(reviewScroll,"grow, push, wrap");
+        JButton cancel=button("Cancel",CARD_ALT,TEXT),submit=button("Submit review",GOLD,BG);submit.setEnabled(false);JPanel actions=new JPanel(new MigLayout("insets 0, gap 8", "[grow][]", "[]"));actions.setOpaque(false);actions.add(cancel,"left, w 100!, h 38!");actions.add(submit,"right, w 140!, h 38!");panel.add(actions,"growx");
+        cancel.addActionListener(e->dialog.dispose());
+        submit.addActionListener(e->{Database.BookChoice choice=(Database.BookChoice)book.getSelectedItem();String body=reviewText.getText().trim();if(choice==null){error("Choose a book before submitting.");return;}if(body.isEmpty()){error("Please enter review text.");return;}int selectedRating=(Integer)rating.getSelectedItem();work(submit,()->{database.addReview(customerId,choice.id(),selectedRating,body);return null;},ignored->{dialog.dispose();loadReviewRows(choice.id(),null);status.setText("Review submitted successfully.");});});
+        List<Database.BookChoice> allChoices=new ArrayList<>();bookSearch.getDocument().addDocumentListener(new javax.swing.event.DocumentListener(){public void insertUpdate(javax.swing.event.DocumentEvent e){filterBooks(book,allChoices,bookSearch.getText());}public void removeUpdate(javax.swing.event.DocumentEvent e){filterBooks(book,allChoices,bookSearch.getText());}public void changedUpdate(javax.swing.event.DocumentEvent e){filterBooks(book,allChoices,bookSearch.getText());}});
+        new SwingWorker<List<Database.BookChoice>,Void>(){protected List<Database.BookChoice> doInBackground()throws Exception{return database.bookChoices();}protected void done(){try{allChoices.addAll(get());filterBooks(book,allChoices,bookSearch.getText());submit.setEnabled(book.getItemCount()>0);if(book.getItemCount()==0)error("There are no books available to review.");}catch(Exception e){error("Could not load books for the review form.");}}}.execute();
+        dialog.setContentPane(panel);dialog.setMinimumSize(new Dimension(520,500));dialog.pack();dialog.setSize(520,540);dialog.setLocationRelativeTo(window);dialog.setVisible(true);
     }
-
-    private JPanel adminPanel() {
-        JPanel panel = new JPanel(new BorderLayout(10, 10));
-        JPanel top = new JPanel(new BorderLayout(10, 10));
-        JPanel buttons = new JPanel();
-        adminAdd.setEnabled(false);
-        adminEdit.setEnabled(false);
-        adminDelete.setEnabled(false);
-        adminStatus.setEnabled(false);
-        buttons.add(adminAdd);
-        buttons.add(adminEdit);
-        buttons.add(adminDelete);
-        buttons.add(adminStatus);
-        adminResults.setEditable(false);
-        adminResults.setMargin(new java.awt.Insets(12, 12, 12, 12));
-        top.add(new JLabel("Administrator access is required for catalog and order-status changes."),
-                BorderLayout.NORTH);
-        top.add(buttons, BorderLayout.CENTER);
-        panel.add(top, BorderLayout.NORTH);
-        panel.add(new JScrollPane(adminResults), BorderLayout.CENTER);
-        adminAdd.addActionListener(e -> showAddBook(adminAdd));
-        adminEdit.addActionListener(e -> showEditBook(adminEdit));
-        adminDelete.addActionListener(e -> showDeleteBook(adminDelete));
-        adminStatus.addActionListener(e -> showUpdateOrderStatus(adminStatus));
-        return panel;
-    }
-
-    private void setAdminControls(boolean enabled) {
-        adminAdd.setEnabled(enabled);
-        adminEdit.setEnabled(enabled);
-        adminDelete.setEnabled(enabled);
-        adminStatus.setEnabled(enabled);
-        adminResults.setText(enabled ? "Administrator signed in.\n" : "Customer access only.\n");
-    }
-
-    private void refreshOrderHistory(JButton trigger) {
-        work(trigger, () -> database.orderHistory(customerId), text -> {
-            orderResults.setText(text.replace("\n", "\n\n"));
-            status.setText("Order history loaded.");
-        });
-    }
-
-    private void showPlaceOrder(JButton trigger) {
-        JTextField bookId = new JTextField(8);
-        JTextField quantity = new JTextField("1", 8);
-        JPanel form = new JPanel(new GridLayout(0, 1, 8, 8));
-        form.add(new JLabel("Book ID (shown on the Books tab)"));
-        form.add(bookId);
-        form.add(new JLabel("Quantity"));
-        form.add(quantity);
-        int choice = JOptionPane.showConfirmDialog(window, form, "Place Order",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        if (choice != JOptionPane.OK_OPTION) return;
-        try {
-            int selectedBook = Integer.parseInt(bookId.getText().trim());
-            int amount = Integer.parseInt(quantity.getText().trim());
-            work(trigger, () -> database.placeOrder(customerId, selectedBook, amount),
-                    id -> {
-                        status.setText("Order " + id + " placed successfully.");
-                        refreshOrderHistory(trigger);
-                    });
-        } catch (NumberFormatException e) {
-            showInputError("Book ID and quantity must be whole numbers.");
-        }
-    }
-
-    private void showReadReviews(JButton trigger) {
-        String value = JOptionPane.showInputDialog(window, "Enter the Book ID:");
-        if (value == null) return;
-        try {
-            int bookId = Integer.parseInt(value.trim());
-            work(trigger, () -> database.reviewsForBook(bookId), text -> {
-                reviewResults.setText(text.replace("\n", "\n\n"));
-                status.setText("Reviews loaded.");
-            });
-        } catch (NumberFormatException e) {
-            showInputError("Book ID must be a whole number.");
-        }
-    }
-
-    private void showWriteReview(JButton trigger) {
-        JTextField bookId = new JTextField(8);
-        JTextField rating = new JTextField(8);
-        JTextArea text = new JTextArea(4, 20);
-        JPanel form = new JPanel(new GridLayout(0, 1, 8, 8));
-        form.add(new JLabel("Book ID"));
-        form.add(bookId);
-        form.add(new JLabel("Rating (1-5)"));
-        form.add(rating);
-        form.add(new JLabel("Review"));
-        form.add(new JScrollPane(text));
-        int choice = JOptionPane.showConfirmDialog(window, form, "Write Review",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        if (choice != JOptionPane.OK_OPTION) return;
-        try {
-            int selectedBook = Integer.parseInt(bookId.getText().trim());
-            int score = Integer.parseInt(rating.getText().trim());
-            work(trigger, () -> {
-                database.addReview(customerId, selectedBook, score, text.getText());
-                return null;
-            }, ignored -> status.setText("Review submitted successfully."));
-        } catch (NumberFormatException e) {
-            showInputError("Book ID and rating must be whole numbers.");
-        }
-    }
-
-    private void showAddBook(JButton trigger) {
-        JTextField title = new JTextField(20);
-        JTextField genre = new JTextField(20);
-        JTextField price = new JTextField(10);
-        JTextField authorId = new JTextField(10);
-        JPanel form = bookForm(title, genre, price, authorId);
-        int choice = JOptionPane.showConfirmDialog(window, form, "Add Book",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        if (choice != JOptionPane.OK_OPTION) return;
-        try {
-            BigDecimal amount = new BigDecimal(price.getText().trim());
-            int author = Integer.parseInt(authorId.getText().trim());
-            work(trigger, () -> database.addBook(customerId, title.getText(), genre.getText(), amount, author),
-                    id -> adminResults.setText("Book " + id + " added successfully."));
-        } catch (NumberFormatException e) {
-            showInputError("Price and Author ID must be valid values.");
-        }
-    }
-
-    private void showEditBook(JButton trigger) {
-        JTextField bookId = new JTextField(10);
-        JTextField title = new JTextField(20);
-        JTextField genre = new JTextField(20);
-        JTextField price = new JTextField(10);
-        JTextField authorId = new JTextField(10);
-        JPanel form = new JPanel(new GridLayout(0, 1, 8, 8));
-        form.add(new JLabel("Book ID"));
-        form.add(bookId);
-        addBookFields(form, title, genre, price, authorId);
-        int choice = JOptionPane.showConfirmDialog(window, form, "Edit Book",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        if (choice != JOptionPane.OK_OPTION) return;
-        try {
-            int id = Integer.parseInt(bookId.getText().trim());
-            BigDecimal amount = new BigDecimal(price.getText().trim());
-            int author = Integer.parseInt(authorId.getText().trim());
-            work(trigger, () -> {
-                database.updateBook(customerId, id, title.getText(), genre.getText(), amount, author);
-                return null;
-            }, ignored -> adminResults.setText("Book " + id + " updated successfully."));
-        } catch (NumberFormatException e) {
-            showInputError("Book ID, price, and Author ID must be valid values.");
-        }
-    }
-
-    private void showDeleteBook(JButton trigger) {
-        String value = JOptionPane.showInputDialog(window, "Enter the Book ID to delete:");
-        if (value == null) return;
-        try {
-            int bookId = Integer.parseInt(value.trim());
-            int choice = JOptionPane.showConfirmDialog(window,
-                    "Delete book " + bookId + "? This cannot be undone.",
-                    "Confirm deletion", JOptionPane.YES_NO_OPTION);
-            if (choice != JOptionPane.YES_OPTION) return;
-            work(trigger, () -> {
-                database.deleteBook(customerId, bookId);
-                return null;
-            }, ignored -> adminResults.setText("Book " + bookId + " deleted successfully."));
-        } catch (NumberFormatException e) {
-            showInputError("Book ID must be a whole number.");
-        }
-    }
-
-    private void showUpdateOrderStatus(JButton trigger) {
-        JTextField orderId = new JTextField(8);
-        JComboBox<String> status = new JComboBox<>(new String[] {
-                "Pending", "Processing", "Shipped", "Delivered", "Cancelled"
-        });
-        JPanel form = new JPanel(new GridLayout(0, 1, 8, 8));
-        form.add(new JLabel("Order ID"));
-        form.add(orderId);
-        form.add(new JLabel("New status"));
-        form.add(status);
-        int choice = JOptionPane.showConfirmDialog(window, form, "Update Order Status",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        if (choice != JOptionPane.OK_OPTION) return;
-        try {
-            int id = Integer.parseInt(orderId.getText().trim());
-            work(trigger, () -> {
-                database.updateOrderStatus(customerId, id, (String) status.getSelectedItem());
-                return null;
-            }, ignored -> adminResults.setText("Order " + id + " status updated successfully."));
-        } catch (NumberFormatException e) {
-            showInputError("Order ID must be a whole number.");
-        }
-    }
-
-    private JPanel bookForm(JTextField title, JTextField genre, JTextField price, JTextField authorId) {
-        JPanel form = new JPanel(new GridLayout(0, 1, 8, 8));
-        addBookFields(form, title, genre, price, authorId);
-        return form;
-    }
-
-    private void addBookFields(JPanel form, JTextField title, JTextField genre,
-            JTextField price, JTextField authorId) {
-        form.add(new JLabel("Title"));
-        form.add(title);
-        form.add(new JLabel("Genre"));
-        form.add(genre);
-        form.add(new JLabel("Price"));
-        form.add(price);
-        form.add(new JLabel("Author ID"));
-        form.add(authorId);
-    }
-
-    private void showInputError(String message) {
-        JOptionPane.showMessageDialog(window, message, "Input error", JOptionPane.ERROR_MESSAGE);
-    }
-
-    private JPanel placeholder(String title, String description, String... actions) {
-        JPanel panel = new JPanel(new BorderLayout(10, 10));
-        panel.setBorder(BorderFactory.createEmptyBorder(25, 25, 25, 25));
-        panel.add(new JLabel(title), BorderLayout.NORTH);
-        panel.add(new JLabel(description), BorderLayout.CENTER);
-        JPanel buttons = new JPanel();
-        for (String action : actions) {
-            JButton button = new JButton(action);
-            button.setEnabled(false);
-            buttons.add(button);
-        }
-        panel.add(buttons, BorderLayout.SOUTH);
-        return panel;
-    }
-
-    private <T> void work(JButton button, Callable<T> task, Consumer<T> done) {
-        button.setEnabled(false);
-        status.setText("Please wait...");
-        new SwingWorker<T, Void>() {
-            protected T doInBackground() throws Exception {
-                return task.call();
-            }
-
-            protected void done() {
-                button.setEnabled(true);
-                try {
-                    done.accept(get());
-                } catch (Exception e) {
-                    status.setText("Could not complete the request.");
-                    JOptionPane.showMessageDialog(window, e.getCause() == null ? e.getMessage()
-                            : e.getCause().getMessage(), "Database error", JOptionPane.ERROR_MESSAGE);
-                }
-            }
-        }.execute();
-    }
+    private void styleCombo(JComboBox<?> combo){combo.setBackground(new Color(11,27,54));combo.setForeground(TEXT);combo.setFont(new Font("SansSerif",Font.PLAIN,14));combo.setFocusable(false);}
+    private void styleSearchField(JTextField field){field.setBackground(new Color(11,27,54));field.setForeground(TEXT);field.setCaretColor(GOLD);field.setFont(new Font("SansSerif",Font.PLAIN,14));field.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(63,91,137)),BorderFactory.createEmptyBorder(8,10,8,10)));}
+    private void filterBooks(JComboBox<Database.BookChoice> combo,List<Database.BookChoice> choices,String term){String lower=term==null?"":term.trim().toLowerCase();DefaultComboBoxModel<Database.BookChoice> model=new DefaultComboBoxModel<>();for(Database.BookChoice choice:choices)if(choice.toString().toLowerCase().contains(lower))model.addElement(choice);combo.setModel(model);if(model.getSize()>0)combo.setSelectedIndex(0);}
+    private void addBook(JButton b){JTextField t=new JTextField(),g=new JTextField(),p=new JTextField(),a=new JTextField();if(JOptionPane.showConfirmDialog(window,form("Title",t,"Genre",g,"Price",p,"Author ID",a),"Add book",JOptionPane.OK_CANCEL_OPTION,JOptionPane.PLAIN_MESSAGE)!=JOptionPane.OK_OPTION)return;try{work(b,()->database.addBook(customerId,t.getText(),g.getText(),new BigDecimal(p.getText()),Integer.parseInt(a.getText())),x->adminLog.setText("Book "+x+" added successfully."));}catch(Exception e){error("Enter valid book values.");}}
+    private void editBook(JButton b){JTextField id=new JTextField(),t=new JTextField(),g=new JTextField(),p=new JTextField(),a=new JTextField();if(JOptionPane.showConfirmDialog(window,form("Book ID",id,"Title",t,"Genre",g,"Price",p,"Author ID",a),"Edit book",JOptionPane.OK_CANCEL_OPTION,JOptionPane.PLAIN_MESSAGE)!=JOptionPane.OK_OPTION)return;try{work(b,()->{database.updateBook(customerId,Integer.parseInt(id.getText()),t.getText(),g.getText(),new BigDecimal(p.getText()),Integer.parseInt(a.getText()));return null;},x->adminLog.setText("Book updated successfully."));}catch(Exception e){error("Enter valid book values.");}}
+    private void deleteBook(JButton b){String v=JOptionPane.showInputDialog(window,"Book ID to delete:");if(v==null)return;try{int id=Integer.parseInt(v);if(JOptionPane.showConfirmDialog(window,"Delete book "+id+"?","Confirm",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION)return;work(b,()->{database.deleteBook(customerId,id);return null;},x->adminLog.setText("Book deleted successfully."));}catch(Exception e){error("Book ID must be a whole number.");}}
+    private void status(JButton b){JTextField id=new JTextField();JComboBox<String>s=new JComboBox<>(new String[]{"Pending","Processing","Shipped","Delivered","Cancelled"});if(JOptionPane.showConfirmDialog(window,form("Order ID",id,"New status",s),"Update order",JOptionPane.OK_CANCEL_OPTION,JOptionPane.PLAIN_MESSAGE)!=JOptionPane.OK_OPTION)return;try{work(b,()->{database.updateOrderStatus(customerId,Integer.parseInt(id.getText()),(String)s.getSelectedItem());return null;},x->adminLog.setText("Order status updated successfully."));}catch(Exception e){error("Order ID must be a whole number.");}}
+    private void error(String s){JOptionPane.showMessageDialog(window,s,"SJ Library",JOptionPane.ERROR_MESSAGE);}
+    private JLabel label(String s,String type){JLabel l=(type.equals("header")||type.equals("brand"))?new GradientTextLabel(s):new JLabel(s);l.setForeground(type.equals("muted")||type.equals("small")?MUTED:TEXT);int size=switch(type){case"login-title"->28;case"header"->24;case"hero"->29;case"page-title"->25;case"section"->18;case"value"->17;case"brand"->20;case"brand-mark","mark","hero-mark"->28;default->13;};l.setFont(new Font("SansSerif",type.equals("muted")||type.equals("small")?Font.PLAIN:Font.BOLD,size));return l;}
+    private JButton button(String s,Color bg,Color fg){JButton b=new JButton(s);b.setBackground(bg);b.setForeground(fg);styleButton(b);return b;}
+    private void styleButton(AbstractButton b){b.setFocusPainted(false);b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));b.putClientProperty("JButton.buttonType","roundRect");}
+    private void styleField(JTextField f){f.putClientProperty("JTextField.placeholderText",f==password?"Password":"Email address");f.setBackground(new Color(11,27,54));f.setForeground(TEXT);f.setCaretColor(GOLD);}
+    private <T> void work(JButton b,Callable<T> task,Consumer<T> done){if(b!=null)b.setEnabled(false);status.setText("Loading...");new SwingWorker<T,Void>(){protected T doInBackground()throws Exception{return task.call();}protected void done(){if(b!=null)b.setEnabled(true);try{done.accept(get());}catch(Exception e){status.setText("Could not complete the request.");error(e.getCause()==null?e.getMessage():e.getCause().getMessage());}}}.execute();}
+    private static final class MigLayoutPanel extends JPanel{MigLayoutPanel(){setOpaque(false);}}
+    private static final class RoundedPanel extends JPanel{private final Color c;RoundedPanel(Color c){this.c=c;setOpaque(false);}protected void paintComponent(Graphics g){Graphics2D x=(Graphics2D)g.create();x.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);x.setColor(new Color(0,0,0,55));x.fill(new RoundRectangle2D.Double(2,4,getWidth()-3,getHeight()-2,20,20));x.setColor(c);x.fill(new RoundRectangle2D.Double(0,0,getWidth()-1,getHeight()-5,20,20));x.dispose();super.paintComponent(g);}}
+    private static final class Avatar extends JPanel{private final String initials;Avatar(String email){setOpaque(false);String value=email==null?"":email.trim();if(value.isEmpty())initials="SJ";else{String local=value.split("@",2)[0];initials=local.substring(0,Math.min(2,local.length())).toUpperCase();}setToolTipText(value);}protected void paintComponent(Graphics g){Graphics2D x=(Graphics2D)g.create();x.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);x.setColor(new Color(247,181,42,230));x.fillOval(2,2,getWidth()-5,getHeight()-5);x.setColor(BG);x.setFont(new Font("SansSerif",Font.BOLD,20));FontMetrics metrics=x.getFontMetrics();x.drawString(initials,(getWidth()-metrics.stringWidth(initials))/2,(getHeight()+metrics.getAscent()-metrics.getDescent())/2);x.dispose();super.paintComponent(g);}}
+    private static final class UserPillButton extends JButton{private final String name;private final String initials;UserPillButton(String name){this.name=name==null||name.isBlank()?"Library member":name;String[] parts=this.name.trim().split("\\s+");initials=(parts.length>1?(parts[0].substring(0,1)+parts[parts.length-1].substring(0,1)):this.name.substring(0,Math.min(2,this.name.length()))).toUpperCase();setContentAreaFilled(false);setBorderPainted(false);setFocusPainted(false);setOpaque(false);setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));setPreferredSize(new Dimension(Math.max(190,158+this.name.length()*5),42));}protected void paintComponent(Graphics g){Graphics2D d=(Graphics2D)g.create();d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);Color base=getModel().isPressed()?new Color(10,22,48):getModel().isRollover()?new Color(51,75,125):new Color(24,43,76);d.setColor(new Color(0,0,0,70));d.fillRoundRect(1,4,getWidth()-2,getHeight()-2,28,28);d.setColor(base);d.fillRoundRect(0,0,getWidth()-3,getHeight()-5,28,28);int centerY=21;d.setColor(new Color(247,181,42,235));d.fillOval(10,8,26,26);d.setColor(BG);d.setFont(new Font("SansSerif",Font.BOLD,10));FontMetrics fm=d.getFontMetrics();d.drawString(initials,23-fm.stringWidth(initials)/2,centerY+(fm.getAscent()-fm.getDescent())/2);d.setColor(TEXT);d.setFont(new Font("SansSerif",Font.BOLD,13));FontMetrics nameMetrics=d.getFontMetrics();int arrowLeft=getWidth()-30;int nameCenter=(36+arrowLeft)/2;d.drawString(name,nameCenter-nameMetrics.stringWidth(name)/2,centerY+(nameMetrics.getAscent()-nameMetrics.getDescent())/2);d.setColor(new Color(190,211,239));d.setStroke(new BasicStroke(2.2f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));int ax=getWidth()-22;d.drawLine(ax-5,centerY-2,ax,centerY+3);d.drawLine(ax,centerY+3,ax+5,centerY-2);d.dispose();} }
+    private static final class GradientTextLabel extends JLabel{GradientTextLabel(String text){super(text);setOpaque(false);}protected void paintComponent(Graphics g){Graphics2D d=(Graphics2D)g.create();d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);FontMetrics fm=d.getFontMetrics(getFont());int y=(getHeight()-fm.getHeight())/2+fm.getAscent();d.setPaint(new GradientPaint(0,0,new Color(255,224,112),getWidth(),getHeight(),new Color(236,153,24)));d.drawString(getText(),0,y);d.dispose();}}
+    private static final class BookWormIcon implements Icon{private final int size;BookWormIcon(){this(112);}BookWormIcon(int size){this.size=size;}public int getIconWidth(){return size;}public int getIconHeight(){return size;}public void paintIcon(Component c,Graphics g,int ox,int oy){Graphics2D d=(Graphics2D)g.create();d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);d.translate(ox,oy);d.scale(size/112.0,size/112.0);d.setStroke(new BasicStroke(3,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));d.setColor(new Color(207,104,104,55));d.fillOval(8,18,96,80);d.setColor(new Color(239,137,137));d.fillOval(22,12,68,64);d.setColor(new Color(105,49,61));d.drawOval(22,12,68,64);d.setColor(new Color(255,235,220,145));d.fillOval(36,22,12,9);d.setColor(new Color(26,34,54));d.fillOval(39,39,15,15);d.fillOval(62,39,15,15);d.setColor(new Color(92,189,255));d.fillOval(43,43,7,7);d.fillOval(66,43,7,7);d.setColor(new Color(92,42,55));d.drawOval(39,39,15,15);d.drawOval(62,39,15,15);d.drawLine(54,46,62,46);d.setColor(new Color(112,49,63));d.drawArc(43,48,34,18,205,130);d.setColor(new Color(220,120,120));d.fillOval(3,65,29,25);d.fillOval(81,69,29,22);d.setColor(new Color(105,49,61));d.drawOval(3,65,29,25);d.drawOval(81,69,29,22);d.setColor(GOLD);d.fillRoundRect(23,77,67,25,5,5);d.setColor(new Color(255,224,144));d.fillArc(26,69,61,28,0,180);d.setColor(new Color(151,106,37));d.drawRoundRect(23,77,67,25,5,5);d.drawArc(26,69,61,28,0,180);d.setColor(new Color(91,61,25));d.drawLine(57,72,57,99);d.setColor(new Color(255,240,180));d.drawLine(31,79,51,75);d.drawLine(63,75,82,79);d.dispose();}}
+    private static final class MenuButton extends JButton{private final Color accent;MenuButton(String text,Color accent){super(text);this.accent=accent;setHorizontalAlignment(SwingConstants.LEFT);setForeground(TEXT);setFont(new Font("SansSerif",Font.BOLD,13));setContentAreaFilled(false);setBorderPainted(false);setFocusPainted(false);setOpaque(false);setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));setBorder(BorderFactory.createEmptyBorder(8,12,8,12));}protected void paintComponent(Graphics g){Graphics2D d=(Graphics2D)g.create();d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);Color fill=getModel().isPressed()?new Color(12,27,54):getModel().isRollover()?new Color(48,69,111):new Color(0,0,0,0);d.setColor(fill);d.fillRoundRect(0,0,getWidth()-1,getHeight()-1,14,14);if(getModel().isRollover()){d.setColor(new Color(accent.getRed(),accent.getGreen(),accent.getBlue(),110));d.drawRoundRect(0,0,getWidth()-1,getHeight()-1,14,14);}d.dispose();super.paintComponent(g);}}
+    private static final class GradientPanel extends JPanel{private final Color a,b;GradientPanel(Color a,Color b){this.a=a;this.b=b;setOpaque(false);}protected void paintComponent(Graphics g){Graphics2D x=(Graphics2D)g.create();x.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);x.setPaint(new GradientPaint(0,0,a,getWidth(),getHeight(),b));x.fillRect(0,0,getWidth(),getHeight());float radius=Math.max(getWidth(),getHeight())*.7f;x.setPaint(new RadialGradientPaint(new Point2D.Float(getWidth()*.82f,getHeight()*.12f),radius,new float[]{0f,.55f,1f},new Color[]{new Color(105,88,220,38),new Color(70,70,180,12),new Color(105,93,255,0)}));x.fillRect(0,0,getWidth(),getHeight());x.setPaint(new RadialGradientPaint(new Point2D.Float(getWidth()*.08f,getHeight()*.9f),radius*.65f,new float[]{0f,.6f,1f},new Color[]{new Color(25,160,210,18),new Color(25,110,180,6),new Color(25,190,220,0)}));x.fillRect(0,0,getWidth(),getHeight());x.setPaint(new RadialGradientPaint(new Point2D.Float(getWidth()*.52f,getHeight()*.46f),radius*.9f,new float[]{0f,1f},new Color[]{new Color(55,65,160,7),new Color(55,65,160,0)}));x.fillRect(0,0,getWidth(),getHeight());x.dispose();super.paintComponent(g);}}
+    private static final class NavIcon implements Icon{private final String type;private final Color c;NavIcon(String t,Color c){type=t;this.c=c;}public int getIconWidth(){return 20;}public int getIconHeight(){return 20;}public void paintIcon(Component comp,Graphics g,int x,int y){Graphics2D d=(Graphics2D)g.create();d.setColor(c);d.setStroke(new BasicStroke(2));d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);if(type.equals("book")){d.drawRect(x+5,y+3,10,14);d.drawLine(x+8,y+7,x+13,y+7);}else if(type.equals("orders")){d.drawOval(x+3,y+3,14,14);d.drawLine(x+10,y+6,x+10,y+11);d.drawLine(x+10,y+11,x+14,y+13);}else if(type.equals("review")){Polygon p=new Polygon();for(int i=0;i<10;i++){double a=-Math.PI/2+i*Math.PI/5;int r=i%2==0?8:3;p.addPoint(x+10+(int)(Math.cos(a)*r),y+10+(int)(Math.sin(a)*r));}d.drawPolygon(p);}else if(type.equals("profile")){d.drawOval(x+7,y+3,6,6);d.drawArc(x+4,y+10,12,9,0,180);}else if(type.equals("logout")){d.drawRect(x+3,y+3,8,14);d.drawLine(x+9,y+10,x+18,y+10);d.drawLine(x+14,y+6,x+18,y+10);d.drawLine(x+14,y+14,x+18,y+10);}else if(type.equals("edit")){d.drawLine(x+5,y+15,x+7,y+10);d.drawLine(x+7,y+10,x+15,y+4);d.drawLine(x+12,y+5,x+16,y+9);d.drawLine(x+5,y+15,x+10,y+13);}else if(type.equals("security")){d.drawArc(x+5,y+2,10,12,0,180);d.drawRoundRect(x+4,y+8,12,10,3,3);d.drawLine(x+10,y+12,x+10,y+15);}else if(type.equals("help")){d.drawOval(x+3,y+3,14,14);d.drawString("?",x+8,y+14);}else{d.drawRect(x+4,y+4,12,12);d.drawLine(x+7,y+8,x+13,y+8);d.drawLine(x+7,y+12,x+13,y+12);}d.dispose();}}
 }
