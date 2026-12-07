@@ -8,9 +8,9 @@ Java and MySQL desktop bookstore built as a team project for San José State Uni
 
 The project was completed as a team. Individual contribution evidence and checkpoint history are documented in [TEAM_CONTRIBUTIONS.md](TEAM_CONTRIBUTIONS.md) and [CHECKPOINTS.md](CHECKPOINTS.md).
 
-- **Pranavi Immanni:** Java Swing application functionality, login/session behavior, dashboard, catalog search, orders, reviews, profile editing, logout, database integration, modern UI styling, and bookworm branding.
-- **Vishalkiran Raichur:** Expanded book and author catalog, role and order-status schema support, and account/order/review/admin query documentation.
-- **Omar Hasan:** Initial project structure, early application layout and workflow placeholders, setup documentation, and team contribution documentation.
+- **Pranavi Immanni:** Database design, Java Swing/JDBC application functionality, and the SJ Library interface.
+- **Vishalkiran Raichur:** Expanded catalog data, role/order-status support, and SQL documentation.
+- **Omar Hasan:** Initial project foundation, early layout/workflow work, and setup documentation.
 
 Each member should verify the wording and submit their own report, source code, SQL files, Git evidence, and presentation/video link as required by the course.
 
