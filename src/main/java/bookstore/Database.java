@@ -354,6 +354,36 @@ final class Database {
         }
     }
 
+    static final class BookDetails {
+        final int id;
+        final String title;
+        final String genre;
+        final BigDecimal price;
+        final int authorId;
+
+        BookDetails(int id, String title, String genre, BigDecimal price, int authorId) {
+            this.id = id;
+            this.title = title;
+            this.genre = genre;
+            this.price = price;
+            this.authorId = authorId;
+        }
+    }
+
+    BookDetails bookDetails(int bookId) throws SQLException {
+        String sql = "SELECT BookID, Title, Genre, Price, AuthorID FROM Books WHERE BookID = ?";
+        try (Connection connection = connect(); PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, bookId);
+            try (ResultSet rows = statement.executeQuery()) {
+                if (rows.next()) {
+                    return new BookDetails(rows.getInt("BookID"), rows.getString("Title"),
+                            rows.getString("Genre"), rows.getBigDecimal("Price"), rows.getInt("AuthorID"));
+                }
+            }
+        }
+        throw new SQLException("Book ID not found.");
+    }
+
     void addReview(int customerId, int bookId, int rating, String reviewText) throws SQLException {
         if (rating < 1 || rating > 5) throw new SQLException("Rating must be between 1 and 5.");
         if (reviewText == null || reviewText.isBlank()) throw new SQLException("Review text is required.");
@@ -408,13 +438,27 @@ final class Database {
 
     void deleteBook(int customerId, int bookId) throws SQLException {
         requireAdmin(customerId);
-        String sql = "DELETE FROM Books WHERE BookID = ?";
-        try (Connection connection = connect();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setInt(1, bookId);
-            if (statement.executeUpdate() == 0) throw new SQLException("Book ID not found.");
-        } catch (SQLIntegrityConstraintViolationException e) {
-            throw new SQLException("This book cannot be deleted because it is used by an order.", e);
+        String deleteReviews = "DELETE FROM Reviews WHERE BookID = ?";
+        String deleteBook = "DELETE FROM Books WHERE BookID = ?";
+        try (Connection connection = connect()) {
+            connection.setAutoCommit(false);
+            try (PreparedStatement reviews = connection.prepareStatement(deleteReviews);
+                    PreparedStatement book = connection.prepareStatement(deleteBook)) {
+                reviews.setInt(1, bookId);
+                reviews.executeUpdate();
+                book.setInt(1, bookId);
+                if (book.executeUpdate() == 0) throw new SQLException("Book ID not found.");
+                connection.commit();
+            } catch (Exception e) {
+                connection.rollback();
+                if (e instanceof SQLIntegrityConstraintViolationException) {
+                    throw new SQLException("This book cannot be deleted because it is used by an order.", e);
+                }
+                if (e instanceof SQLException sqlException) throw sqlException;
+                throw new SQLException("Book could not be deleted.", e);
+            } finally {
+                connection.setAutoCommit(true);
+            }
         }
     }
 
