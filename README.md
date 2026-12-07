@@ -8,9 +8,9 @@ Java and MySQL desktop bookstore built as a team project for San José State Uni
 
 The project was completed as a team. Individual contribution evidence and checkpoint history are documented in [TEAM_CONTRIBUTIONS.md](TEAM_CONTRIBUTIONS.md) and [CHECKPOINTS.md](CHECKPOINTS.md).
 
-- **Pranavi Immanni:** Database design, Java Swing/JDBC application functionality, and the SJ Library interface.
-- **Vishalkiran Raichur:** Expanded catalog data, role/order-status support, and SQL documentation.
-- **Omar Hasan:** Initial project foundation, early layout/workflow work, and setup documentation.
+- **Pranavi Immanni:** Final ER diagram and schema, SQL queries, Java Swing/JDBC features, and the SJ Library interface.
+- **Vishalkiran Raichur:** MySQL table definitions and constraints, role/order-status support, expanded catalog data, and database documentation.
+- **Omar Hasan:** Initial repository structure, sample data, JDBC login and search, password-hash setup, and local database configuration support.
 
 Each member should verify the wording and submit their own report, source code, SQL files, Git evidence, and presentation/video link as required by the course.
 
