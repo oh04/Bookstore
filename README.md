@@ -26,6 +26,21 @@ mvn compile exec:java
 
 Use `queries.sql` to inspect the application queries. Passwords are stored as salted PBKDF2 hashes.
 
+## Project structure
+
+```text
+src/main/java/bookstore/   Java Swing application and JDBC database layer
+schema.sql                 Database schema, keys, constraints, and indexes
+sample-data.sql            Initial data with 15 records per main table
+more-books.sql             Optional expanded catalog import
+queries.sql                Sample SELECT, INSERT, UPDATE, and DELETE statements
+upgrade-schema.sql         One-time upgrade for older databases
+ER-diagram-final.png       Final database ER diagram
+pom.xml                    Maven dependencies and build configuration
+```
+
+`schema.sql` is the schema-creation script, and `sample-data.sql` is the database-initialization script. The project does not require an absolute path: run the SQL files from the repository directory or provide their path to MySQL. Database connection values are supplied through the environment variables above.
+
 ## Optional demo catalog
 
 Run `more-books.sql` after the schema and sample data to add approximately 1,000 books and authors. The dataset comes from [goodbooks-10k](https://github.com/zygmuntz/goodbooks-10k) under CC BY-SA 4.0. Prices are illustrative and the import avoids duplicates.

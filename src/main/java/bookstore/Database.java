@@ -19,6 +19,8 @@ import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 
 final class Database {
+    // Opens a connection using environment variables so each developer can use
+    // their own MySQL account without committing credentials to the repository.
     Connection connect() throws SQLException {
         String url = System.getenv().getOrDefault("BOOKSTORE_DB_URL", "jdbc:mysql://localhost:3306/bookstore");
         String user = System.getenv().getOrDefault("BOOKSTORE_DB_USER", "root");
@@ -227,6 +229,8 @@ final class Database {
     }
 
     int placeOrder(int customerId, int bookId, int quantity) throws SQLException {
+        // The order header and its line item are saved in one transaction so a
+        // failed insert cannot leave an incomplete order in the database.
         if (quantity <= 0) throw new SQLException("Quantity must be greater than zero.");
         try (Connection connection = connect()) {
             connection.setAutoCommit(false);
@@ -401,6 +405,8 @@ final class Database {
     }
 
     int addBook(int customerId, String title, String genre, BigDecimal price, int authorId) throws SQLException {
+        // Database-side authorization is repeated here so admin writes cannot
+        // be reached by bypassing the Swing interface.
         requireAdmin(customerId);
         String sql = "INSERT INTO Books (Title, Genre, Price, AuthorID) VALUES (?, ?, ?, ?)";
         try (Connection connection = connect();
@@ -437,6 +443,8 @@ final class Database {
     }
 
     void deleteBook(int customerId, int bookId) throws SQLException {
+        // Reviews can be removed with their book, but ordered books remain
+        // protected by the Books-to-OrderItems foreign-key restriction.
         requireAdmin(customerId);
         String deleteReviews = "DELETE FROM Reviews WHERE BookID = ?";
         String deleteBook = "DELETE FROM Books WHERE BookID = ?";
