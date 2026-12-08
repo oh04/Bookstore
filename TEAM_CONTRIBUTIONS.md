@@ -10,7 +10,7 @@ Each member should submit this contribution summary with their own report, sourc
 - Prepared the original sample data used to test the tables and customer workflows.
 - Built the original Login page and Browse Books page using JDBC, including customer ID tracking for later orders and reviews.
 - Contributed to the early Dashboard/navigation layout and the initial page placeholders for Orders, Reviews, and Administration.
-- Helped organize the early `schema.sql` and query setup used while connecting the Java application to MySQL; the final schema and query set were later completed and documented by the team.
+- Helped organize the early `create_schema.sql` and query setup used while connecting the Java application to MySQL; the final schema and query set were later completed and documented by the team.
 - Added hashed demo passwords and helped make the database connection work with each member’s local MySQL credentials.
 
 ## Pranavi Immanni

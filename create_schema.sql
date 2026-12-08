@@ -1,5 +1,5 @@
 -- Online Bookstore final MySQL schema.
--- Run this file before sample-data.sql.
+-- Run this file before initialize_data.sql.
 CREATE DATABASE IF NOT EXISTS bookstore
     CHARACTER SET utf8mb4
     COLLATE utf8mb4_0900_ai_ci;

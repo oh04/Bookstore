@@ -1,5 +1,5 @@
 -- Adds 1000 popular books and 584 authors to the catalog.
--- Run AFTER schema.sql and sample-data.sql. Safe to run more than once:
+-- Run AFTER create_schema.sql and initialize_data.sql. Safe to run more than once:
 -- existing authors and books (same title + author) are skipped.
 --
 -- Source: goodbooks-10k by Zygmunt Zajac (https://github.com/zygmuntz/goodbooks-10k),

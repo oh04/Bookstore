@@ -1,7 +1,7 @@
 -- Run this ONCE if your bookstore database was created before the Role and
--- OrderStatus columns were added to schema.sql. Without these columns the app
+-- OrderStatus columns were added to create_schema.sql. Without these columns the app
 -- fails with "Unknown column 'Role'" / "Unknown column 'OrderStatus'".
--- (Fresh setups don't need it: just run schema.sql and sample-data.sql.)
+-- (Fresh setups don't need it: just run create_schema.sql and initialize_data.sql.)
 USE bookstore;
 
 ALTER TABLE Customers

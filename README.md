@@ -16,7 +16,7 @@ Each member should verify the wording and submit their own report, source code, 
 
 ## Run locally
 
-Install Java 17 or later, Maven, and MySQL. Run `schema.sql` followed by `sample-data.sql`. For an older installation missing role or order status columns, run `upgrade-schema.sql` once.
+Install Java 17 or later, Maven, and MySQL. Run `create_schema.sql` followed by `initialize_data.sql`. For an older installation missing role or order status columns, run `upgrade-schema.sql` once.
 
 Set `BOOKSTORE_DB_URL`, `BOOKSTORE_DB_USER`, and `BOOKSTORE_DB_PASSWORD` for your local MySQL instance, then run:
 
@@ -30,8 +30,8 @@ Use `queries.sql` to inspect the application queries. Passwords are stored as sa
 
 ```text
 src/main/java/bookstore/   Java Swing application and JDBC database layer
-schema.sql                 Database schema, keys, constraints, and indexes
-sample-data.sql            Initial data with 15 records per main table
+create_schema.sql          Database schema, keys, constraints, and indexes
+initialize_data.sql        Initial data with 15 records per main table
 more-books.sql             Optional expanded catalog import
 queries.sql                Sample SELECT, INSERT, UPDATE, and DELETE statements
 upgrade-schema.sql         One-time upgrade for older databases
@@ -39,7 +39,7 @@ ER-diagram-final.png       Final database ER diagram
 pom.xml                    Maven dependencies and build configuration
 ```
 
-`schema.sql` is the schema-creation script, and `sample-data.sql` is the database-initialization script. The project does not require an absolute path: run the SQL files from the repository directory or provide their path to MySQL. Database connection values are supplied through the environment variables above.
+`create_schema.sql` is the schema-creation script, and `initialize_data.sql` is the database-initialization script. The project does not require an absolute path: run the SQL files from the repository directory or provide their path to MySQL. Database connection values are supplied through the environment variables above.
 
 ## Optional demo catalog
 
